@@ -47,6 +47,7 @@
 - [Swarm: telling agents they're in a frame](#swarm-telling-agents-theyre-in-a-frame)
   - [Extending the swarm instructions](#extending-the-swarm-instructions)
 - [Agent autonomy settings: frame kv](#agent-autonomy-settings-frame-kv)
+- [Customizing frame](#customizing-frame)
 - [How a project plugs in](#how-a-project-plugs-in)
   - [Claude hooks](#claude-hooks)
   - [Examples](#examples)
@@ -54,6 +55,8 @@
   - [Port assignment](#port-assignment)
 - [Buffer Definitions](#buffer-definitions)
 - [Shared (Centralized) Services](#shared-centralized-services)
+  - [Service credentials](#service-credentials)
+  - [Customizing the stack](#customizing-the-stack)
 - [License](#license)
 
 ## What Frame does
@@ -99,7 +102,7 @@ Not shown here: `spawn`,
 ## Other Features
 
 - **Vim/Claude integration** - `:FrameClaude` allows for quick conversations and code analysis
-- **Shared Services** - Databases and Object Stores can be stood up once in the frame repo and share their services between all your projects
+- **Shared Services** - Databases and Object Stores are stood up once per machine by frame and shared between all your projects ([customizable](#customizing-the-stack))
 - OS-level **Notifications** (macOS) - a banner when a frame has **Completed** its task, Needs **Attention**, or is **Blocked** — with the Frame icon and click-to-focus. On Linux the same pings arrive via `notify-send` (install `libnotify`), minus the icon and click-to-focus; see [Platform support](#platform-support).
 - **swarm** - uses the SessionStart hook to inform all frame claudes that they are frames and how to find their siblings. See [Swarm: telling agents they're in a frame](#swarm-telling-agents-theyre-in-a-frame) for the per-level breakdown.
 - **shell** - a thin (non worktree) frame for raw claude work
@@ -686,6 +689,36 @@ frame kv get ticket              # anyone, from that frame
   with `get KEY` and `describe` too, and it's read-only: `set` and `unset` are
   refused.
 
+## Customizing frame
+
+Never edit frame's own files: an upgrade replaces them. Everything you can
+change has a place outside the install, and nothing needs to be in place for
+frame to work:
+
+| to change                                               | for every project on this machine                                     | for one project                                                              |
+| ------------------------------------------------------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| [`frame kv`](#agent-autonomy-settings-frame-kv) values  | `frame kv set --user KEY VALUE` (`~/.config/frame/kv`)                | `frame kv set --project KEY VALUE` (`.frame/local/kv`)                       |
+| [your own kv keys](#your-own-keys)                      | `~/.config/frame/kv.defaults`                                         | `.frame/kv.defaults`                                                         |
+| [config keys, hooks and env vars](#configsh)            | `~/.config/frame/config.sh`                                           | `.frame/config.sh`, or a personal `.frame/local/config.sh` used in its place |
+| [swarm instructions](#extending-the-swarm-instructions) | `swarm_context()` in `~/.config/frame/config.sh`                      | `swarm_context()` in either project config                                   |
+| [project types](#onboarding-a-project)                  | `~/.config/frame/types/<name>/`                                       | n/a                                                                          |
+| [buffers](#buffer-definitions)                          | `~/.config/frame/buffers.json`                                        | `.frame/buffers.json`                                                        |
+| [shared services](#customizing-the-stack)               | `~/.config/frame/services.yml`                                        | n/a: every project shares the stack                                          |
+| [service credentials](#service-credentials)             | `FRAME_PG_*` / `FRAME_MINIO_*` exports in `~/.config/frame/config.sh` | n/a: every project shares the stack                                          |
+| Claude hooks                                            | your Claude settings, `~/.claude/settings.json`                       | the project's `.claude/settings.json`                                        |
+
+`~/.config` is `$XDG_CONFIG_HOME` if you set it. The machine-wide `config.sh` is
+read first and the project's after it, so a project can override what it
+defines. It applies to worktree frames; a `frame shell` takes only
+`swarm_context()` from it. `.frame/` paths are in the project's checkout; `kv` and `kv.defaults`
+are read from the primary one.
+
+Frame's [Claude hooks](#claude-hooks) come in through `claude --settings`, an
+extra settings file. Frame doesn't limit which other settings Claude loads, and
+Claude adds hooks from each file together, so yours run alongside frame's. Don't
+edit frame's copy (`~/.local/share/frame/claude-hooks.json`): it's rewritten at
+the next boot.
+
 ## How a project plugs in
 
 Everything project-side lives under one `.frame/` directory:
@@ -709,7 +742,8 @@ plug Claude into frame's lifecycle signaling:
 - `SessionStart` → `frame swarm --context` (frame-awareness, when swarm ≥ 1)
 - `PostToolUse` → `frame reload-editor` (reloads the just-edited file into this frame's nvim buffer, when it's open)
 
-These merge with the project's own `.claude/settings.json`, if it has one.
+These merge with your own `~/.claude/settings.json` and the project's
+`.claude/settings.json`, if there are any.
 
 ### Examples
 
@@ -845,8 +879,7 @@ project. There is no per-project setup.
 The stack boots with intentional dev-only defaults — `frame`/`devpassword` on
 postgres, `minioadmin`/`minioadmin` on minio — and both services bind to
 `127.0.0.1` only, so nothing is reachable from the network. To use your own
-credentials without editing the checked-in compose file, export overrides in
-the machine-wide config (`~/.config/frame/config.sh`):
+credentials, export overrides in the machine-wide config (`~/.config/frame/config.sh`):
 
 ```sh
 export FRAME_PG_USER=frame            # postgres superuser
@@ -868,6 +901,70 @@ Two things to know:
 - These are the **admin** credentials. Your app connects as its per-project
   role from `ensure_pg_db NAME [PASSWORD]` (default `devpassword`) — pass your
   own password there and put the same one in `app_env()`'s `DATABASE_URL`.
+
+### Customizing the stack
+
+To change the stack, write a compose file at `~/.config/frame/services.yml`.
+When it exists, frame passes it to `docker compose` after its own file, so
+[compose's merge rules](https://docs.docker.com/reference/compose-file/merge/)
+apply: you only write what differs. For example, postgres with pgvector, plus a
+redis of your own:
+
+```yaml
+# ~/.config/frame/services.yml
+services:
+  postgres:
+    image: pgvector/pgvector:pg17   # same major version as frame's postgres
+
+  redis:
+    image: redis:7
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redisdata:/data
+
+volumes:
+  redisdata:
+```
+
+Apply it with `frame services up`, which recreates only the containers whose
+definition changed. Data stays where it is. An extension still has to be
+enabled per database, as the superuser:
+
+```bash
+psql postgres://frame:devpassword@localhost:5432/MYDB -c 'CREATE EXTENSION IF NOT EXISTS vector'
+```
+
+- **Your own services** start with `frame services up` and with a bare
+  `frame_services_up` in `stack_up()`. Naming services
+  (`frame_services_up postgres`) starts only those. Frame waits for postgres and
+  minio to be healthy, not for yours. Bind ports to `127.0.0.1`, or the service
+  is reachable from your network.
+- **One file per machine.** There is no project version, since every project
+  shares the stack. A container only one project needs belongs in that project's
+  own compose file ([`examples/sidecar`](examples/sidecar)).
+- **Use absolute or `~/` paths** for bind mounts, build contexts and the like.
+  Compose resolves relative paths against the first file's directory, which is
+  frame's install, not `~/.config/frame`.
+- **Changing the Postgres major version needs a data migration.** A `pgdata`
+  volume created by one major version won't start under another. Dump first
+  (`pg_dumpall`), remove the volume, start the new version, then restore. An
+  image built on a different OS can also log collation version warnings; reindex
+  if it does.
+- **Ports add up.** A `ports:` list in your file is added to frame's, not swapped
+  for it. `ports: !override` replaces the list (checked with Compose 5.5).
+- **Moving frame's own ports isn't supported** (5432, 9000, 9001). Frame checks
+  minio at `localhost:9000` and would wait forever, and every project's
+  `app_env()` names the port itself. Publishing an additional port is fine.
+- **Keep the names** `postgres` and `minio`, the `frame` database, and the
+  containers' own ports: frame runs commands inside those services. Change
+  credentials with `FRAME_PG_*` / `FRAME_MINIO_*`, not `environment:`, so frame
+  knows them too.
+- **No top-level `name:`.** It would start a second stack on empty volumes, so
+  frame refuses it. A file compose can't read is refused too, with the error and
+  the file's path.
+- **Before deleting the file**, run `frame services down`; otherwise your extra
+  containers are left running.
 
 ## License
 
