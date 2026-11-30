@@ -115,6 +115,9 @@ Not shown here: `spawn`,
 - claude (Claude Code CLI)
 - docker with the compose v2 plugin (if running shared services)
 - macOS + OrbStack (any docker provider works if already running; auto-start is OrbStack-only) — Linux runs the core workflow, see [Platform support](#platform-support)
+- perl — starts the detached nvim server; ships with macOS and most Linux distros
+- jq — required by `frame shell --find` / `--recent` / `--resume`; without it, frames still boot, but a new worktree's claude shows its trust dialog and files claude edits aren't reloaded in nvim
+- fzf (optional) — the picker for `--find` / `--recent`; without it, a numbered list
 - curl, lsof
 
 #### Platform support

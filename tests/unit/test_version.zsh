@@ -149,4 +149,78 @@ test_from_a_worktree_checkout() {
   assert_version "v9.8.7-1-g$(short_head "$SANDBOX/wt")"
 }
 
+# ── the VERSION file of a packaged install ───────────────────────────────────
+
+# assert_version_file EXPECTED [CONTENT] — CONTENT is a printf format
+assert_version_file() {
+  [[ -d "$SANDBOX/archive" ]] || copy_frame "$SANDBOX/archive"
+  printf -- "$2" > "$SANDBOX/archive/VERSION"
+  assert_version "$1"
+}
+
+test_version_file() {
+  assert_version_file v0.1.1 'v0.1.1\n'
+  assert_version_file 0.1.1 '0.1.1\n'
+  assert_version_file v0.2.0-rc.1+build 'v0.2.0-rc.1+build\n'
+}
+
+test_version_file_is_trimmed() {
+  assert_version_file v0.1.1 'v0.1.1'            # no final newline
+  assert_version_file v0.1.1 'v0.1.1\r\n'
+  assert_version_file v0.1.1 '  v0.1.1\t \n'
+}
+
+test_version_file_only_the_first_line_counts() {
+  assert_version_file v0.1.1 'v0.1.1\nsomething else\n'
+  assert_version_file unknown '\nv0.1.1\n'
+}
+
+test_version_file_that_is_no_version() {
+  assert_version_file unknown ''
+  assert_version_file unknown '\n\n'
+  assert_version_file unknown '   \n'
+  assert_version_file unknown 'not a version\n'
+  assert_version_file unknown '--version\n'
+  assert_version_file unknown '<html>\n'
+  assert_version_file unknown 'v1\033[31m\n'
+  assert_version_file unknown 'v1\000\001\002\n'
+  assert_version_file unknown "${(l:300::a:)}\n"
+}
+
+test_version_file_unreadable_or_not_a_file() {
+  copy_frame "$SANDBOX/archive"
+  mkdir "$SANDBOX/archive/VERSION"
+  assert_version unknown
+  rmdir "$SANDBOX/archive/VERSION"
+  mkfifo "$SANDBOX/archive/VERSION"              # must not block
+  assert_version unknown
+  rm "$SANDBOX/archive/VERSION"
+  (( EUID == 0 )) && return 0                    # root reads anything
+  print -r -- v0.1.1 > "$SANDBOX/archive/VERSION"
+  chmod 000 "$SANDBOX/archive/VERSION"
+  assert_version unknown
+}
+
+test_version_file_inside_another_repo() {
+  make_repo
+  tag "$REPO" v1.2.3
+  copy_frame "$REPO/vendor/frame"
+  print -r -- v0.1.1 > "$REPO/vendor/frame/VERSION"
+  assert_version v0.1.1
+}
+
+test_version_file_never_overrides_a_checkout() {
+  frame_repo
+  tag "$REPO" v9.8.7
+  print -r -- v0.1.1 > "$REPO/VERSION"
+  assert_version v9.8.7                          # untracked: not even dirty
+}
+
+test_version_file_is_not_a_fallback_for_a_broken_checkout() {
+  copy_frame "$SANDBOX/frame"
+  mkdir "$SANDBOX/frame/.git"
+  print -r -- v0.1.1 > "$SANDBOX/frame/VERSION"
+  assert_version unknown
+}
+
 run_tests "$0"

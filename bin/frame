@@ -162,15 +162,17 @@
 #                                       (default off; bare form shows the level)
 #
 #     frame --version | -V              print this frame's version: the git tag
-#                                       or commit of its checkout ("unknown"
-#                                       without git)
+#                                       or commit of its checkout, or the
+#                                       VERSION file of a packaged install
+#                                       (else "unknown")
 #
 # Example:
 #     cd $YOUR_GIT_REPO && frame init
 #     frame wt TOPIC
 set -euo pipefail
 
-export FRAME_ROOT="${0:A:h:h}"
+source "${0:A:h:h}/lib/root.sh"
+export FRAME_ROOT="$(frame_stable_root "${0:A:h:h}")"
 source "$FRAME_ROOT/lib/helpers.sh"
 frame_rundir >/dev/null   # this session's runtime dir exists before any command writes into it
 

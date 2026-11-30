@@ -32,6 +32,8 @@
 # anything else gets the stock previewer's own not-found wording.
 
 FRAME_ROOT="${${(%):-%x}:A:h:h}"
+source "$FRAME_ROOT/lib/root.sh"
+FRAME_ROOT="$(frame_stable_root "$FRAME_ROOT")"
 source "$FRAME_ROOT/lib/helpers.sh"
 
 # fzf always passes all three argv (placeholders expand to '' at worst); fewer
