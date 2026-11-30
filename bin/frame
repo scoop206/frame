@@ -162,8 +162,9 @@
 #                                       (default off; bare form shows the level)
 #
 #     frame --version | -V              print this frame's version: the git tag
-#                                       or commit of its checkout ("unknown"
-#                                       without git)
+#                                       or commit of its checkout, or the
+#                                       VERSION file of a packaged install
+#                                       (else "unknown")
 #
 # Example:
 #     cd $YOUR_GIT_REPO && frame init
