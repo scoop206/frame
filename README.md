@@ -709,9 +709,9 @@ frame to work:
 
 `~/.config` is `$XDG_CONFIG_HOME` if you set it. The machine-wide `config.sh` is
 read first and the project's after it, so a project can override what it
-defines. It applies to worktree frames; a `frame shell` takes only
-`swarm_context()` from it. `.frame/` paths are in the project's checkout; `kv` and `kv.defaults`
-are read from the primary one.
+defines. Worktree frames use everything in it. Shell frames use only its
+`swarm_context()`. `.frame/` paths are in the project's checkout; `kv` and
+`kv.defaults` are read from the primary one.
 
 Frame's [Claude hooks](#claude-hooks) come in through `claude --settings`, an
 extra settings file. Frame doesn't limit which other settings Claude loads, and
