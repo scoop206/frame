@@ -222,6 +222,8 @@ fi
 # can't mask a real collision we'd care about, since we just proved no live
 # frame owns this topic.)
 frame_assert_topic_free "$W_NAME" "$TOPIC" || exit 1
+# Likewise an nvim too old to boot on.
+frame_nvim_ok || exit 1
 
 # zsh -ic (inside frame_open_window) sources ~/.zshrc, so the worker's PATH and
 # env come up exactly as when a human opens a window and types the frame

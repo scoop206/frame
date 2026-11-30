@@ -309,6 +309,8 @@ if [[ -n "$FROM_TOPIC" ]]; then
   if [[ -S "$_src_sock" ]]; then
     _alive=$(frame_rpc_expr "$_src_sock" 'v:lua.FrameClaudeAlive()') || _alive=""
     if [[ "$_alive" == 1 ]]; then
+      # Don't retire a running frame for one this nvim is too old to boot.
+      [[ -n "${1:-}" ]] && frame_session_alive "$NAME" "$1" || frame_nvim_ok || exit 1
       # The new frame's topic is still just the positional here ($1); TOPIC is
       # assigned further down. Name the destination for the nudge.
       _dest="$NAME/${1:-?}"
@@ -414,6 +416,8 @@ frame_assert_topic_free "$NAME" "$TOPIC" || exit 1
 # Already running? A detached frame (no window) gets this terminal as its
 # window; one open elsewhere isn't booted twice (see frame_reattach_or_refuse).
 frame_reattach_or_refuse "$NAME" "$TOPIC" || exit 1
+# From here on this boots a new nvim. Too old → refuse before any side effect.
+frame_nvim_ok || exit 1
 
 # Topic is clear — now materialize the worktree for the `frame wt TOPIC` form.
 if (( $# >= 1 )); then

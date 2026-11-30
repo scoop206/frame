@@ -1481,13 +1481,49 @@ frame_trust_dir() {
 # The boot paths (wt.sh, shell.sh) call frame_require just before exec'ing nvim
 # so the frame refuses up front, naming the dep and how to install it, instead
 # of coming up half-alive.
+# An nvim too old for the layout is refused earlier still (frame_nvim_ok),
+# before the boot has any side effect.
+
+# The oldest nvim the layout works on (vim.system is 0.10). CI runs the suite on
+# it; README Prerequisites states it. Bump all of them together.
+FRAME_NVIM_MIN=0.10.0
+
+frame_nvim_ok() {
+  # frame_nvim_ok — 1 (one line on stderr) when the nvim on PATH is older than
+  # FRAME_NVIM_MIN. Only for a boot that is about to start a new nvim: never on
+  # the way to attaching, stopping or tearing down a frame that's already
+  # running. A pre-release counts as its release ("v0.10.0-dev-12+gabc" passes),
+  # and a version this can't read passes. No nvim at all also passes: that's
+  # frame_require's to report. Asks nvim once per process.
+  if [[ -z "${_FRAME_NVIM_VERDICT:-}" ]]; then
+    typeset -g _FRAME_NVIM_VERDICT=0
+    local _bin _out _line _i
+    local -a _have _min match mbegin mend
+    _bin=$(whence -p nvim) || return 0
+    _out=$("$_bin" --version </dev/null 2>/dev/null) || true
+    for _line in "${(@f)_out}"; do
+      [[ "$_line" =~ '^NVIM v?([0-9]+)\.([0-9]+)(\.([0-9]+))?' ]] || continue
+      _have=("$match[1]" "$match[2]" "${match[4]:-0}")
+      _min=("${(@s:.:)FRAME_NVIM_MIN}")
+      for _i in 1 2 3; do
+        (( 10#$_have[_i] > 10#$_min[_i] )) && break
+        (( 10#$_have[_i] < 10#$_min[_i] )) || continue
+        _FRAME_NVIM_VERDICT=1
+        print -r -- "$X_MARK frame: nvim ${_line#NVIM } at $_bin is too old — frame needs $FRAME_NVIM_MIN or newer" >&2
+        break
+      done
+      break
+    done
+  fi
+  return $_FRAME_NVIM_VERDICT
+}
 
 frame_dep_hint() {
   # frame_dep_hint CMD — one-line "how to get it" for a missing dependency.
   case "$1" in
     zsh)    print -r -- "the shell frame runs on — ships with macOS; else 'brew install zsh'" ;;
     git)    print -r -- "'brew install git', or 'xcode-select --install'" ;;
-    nvim)   print -r -- "neovim, frame's buffer layer — 'brew install neovim'" ;;
+    nvim)   print -r -- "neovim $FRAME_NVIM_MIN or newer, frame's buffer layer — 'brew install neovim'" ;;
     claude) print -r -- "Claude Code CLI — https://claude.com/claude-code" ;;
     jq)     print -r -- "'brew install jq' (or your package manager's jq)" ;;
     perl)   print -r -- "ships with macOS and most Linux distros; else your package manager's perl" ;;

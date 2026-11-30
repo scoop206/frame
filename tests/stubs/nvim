@@ -10,6 +10,14 @@
 # terminal-capability probe). Peel a leading --headless so the RPC check
 # below still sees --server as $1; the wt editor launch (`nvim -S …`) never
 # passes it, so this is a no-op there.
+# `nvim --version` (frame_nvim_ok, on boot): FAKE_NVIM_VERSION is the first
+# line's version. FAKE_NVIM_VERSION_LOG counts the calls.
+if [[ "${1:-}" == --version ]]; then
+  [[ -n "${FAKE_NVIM_VERSION_LOG:-}" ]] && print -r -- version >> "$FAKE_NVIM_VERSION_LOG"
+  print -r -- "NVIM ${FAKE_NVIM_VERSION-v99.0.0}"
+  print -r -- "Build type: Release"
+  exit 0
+fi
 _headless=""
 [[ "${1:-}" == "--headless" ]] && { shift; _headless=1; }
 # The headless SERVER launch (frame_exec_session: `nvim --headless -S LAYOUT`,

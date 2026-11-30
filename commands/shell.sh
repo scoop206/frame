@@ -355,6 +355,8 @@ fi
 
 # Ask before any side effect — a nested boot aborted here leaves nothing behind.
 frame_guard_nested || exit 1
+# Same for an nvim too old to boot on (an already-running frame was attached above).
+frame_nvim_ok || exit 1
 
 # Defaults, reset rather than inherited: booted from inside a worktree frame,
 # its exported SERVER_CMD/FRAME_VITE_PORT would otherwise leak into this one.

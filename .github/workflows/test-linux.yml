@@ -10,3 +10,10 @@ jobs:
     uses: ./.github/workflows/suite.yml
     with:
       os: ubuntu-latest
+
+  # The oldest Neovim frame boots on: FRAME_NVIM_MIN in lib/helpers.sh.
+  test-oldest-nvim:
+    uses: ./.github/workflows/suite.yml
+    with:
+      os: ubuntu-latest
+      nvim: v0.10.0

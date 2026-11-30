@@ -354,4 +354,14 @@ test_spawn_refuses_off_macos() {
   assert_status 0
 }
 
+test_old_nvim_refuses_before_opening_a_tab() {
+  [[ $OSTYPE == darwin* ]] || { skip "spawn launch path is macOS-only"; return }
+  _spawn_env
+  export FAKE_NVIM_VERSION=v0.9.5
+  run_frame spawn shell "$TNAME"
+  assert_status 1
+  assert_contains "$OUT" "is too old"
+  assert_file_absent "$FAKE_OSASCRIPT_LOG"
+}
+
 run_tests "$0"
