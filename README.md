@@ -6,8 +6,6 @@
 
 **Run many Claude Code sessions across all your repos, on one machine, without them colliding.**
 
-Several Claudes on one repo usually means dev servers fighting over a port, an agent editing main, and worktrees nobody remembers to clean up. frame gives each one its own branch, worktree, ports and Neovim, and lets you drive them all from one CLI or from inside Vim.
-
 - **Isolated work:** `frame wt TOPIC` boots a branch, a worktree and its dev servers on their own ports.
 - **Claude in your editor:** select code and send it with a question using `:FrameClaude`.
 - **Claudes that talk to each other:** `frame req` sends work to another frame, and the reply lands in your inbox.
