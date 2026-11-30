@@ -32,6 +32,7 @@ Several Claudes on one repo usually means dev servers fighting over a port, an a
 - [Getting Started](#getting-started)
   - [Prerequisites](#prerequisites)
   - [Install Frame](#install-frame)
+  - [Upgrading](#upgrading)
   - [Onboarding a project](#onboarding-a-project)
 - [Worktrees](#worktrees)
   - [What a worktree doesn't get from git](#what-a-worktree-doesnt-get-from-git)
@@ -156,6 +157,21 @@ source ~/.zshrc
 # 4. Verify
 frame --help
 ```
+
+### Upgrading
+
+Run these in your Frame checkout:
+
+```bash
+git pull            # upgrade to the latest
+git checkout TAG    # stay on a release
+git checkout main   # go back, then git pull as usual
+```
+
+Include the output of `frame --version` in bug reports.
+
+Releases are listed at <https://github.com/scoop206/frame/releases>. To be
+notified of new ones, choose **Watch > Custom > Releases** on GitHub.
 
 ### Onboarding a project
 
