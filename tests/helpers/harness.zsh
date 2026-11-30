@@ -54,6 +54,35 @@ assert_branch_absent() {
     || _assert_fail "expected branch $2 to be gone from $1"
 }
 
+# ── the real nvim ─────────────────────────────────────────────────────────────
+
+real_nvim() {
+  # real_nvim — print the path of the first nvim on PATH that isn't the stub.
+  local n
+  for n in ${(f)"$(whence -pa nvim)"}; do
+    [[ "$n" == "$TESTS_DIR"/stubs/* ]] || { print -r -- "$n"; return 0 }
+  done
+  return 1
+}
+
+skip_or_fail() {
+  # skip_or_fail WHY — skip for want of a tool a test needs, but fail under
+  # FRAME_TESTS_REQUIRE_NVIM=1 (CI): there a missing tool is a broken setup.
+  # Always returns 1:  real_nvim >/dev/null || { skip_or_fail "…"; return 0 }
+  if [[ "${FRAME_TESTS_REQUIRE_NVIM:-}" == 1 ]]; then
+    print -r -- "    ✗ ${funcfiletrace[2]:-$funcfiletrace[1]}: $1"
+    _TEST_FAILED=1
+  else
+    print -r -- "    ~ ${funcfiletrace[2]:-$funcfiletrace[1]}: skipped — $1"
+  fi
+  return 1
+}
+
+need_real_nvim() {
+  # need_real_nvim — set REAL_NVIM, or skip (fail in CI) and return 1.
+  REAL_NVIM=$(real_nvim) || skip_or_fail "no real nvim"
+}
+
 # ── runner ────────────────────────────────────────────────────────────────────
 
 run_tests() {

@@ -12,10 +12,7 @@ for _c in lua luajit; do
   whence -p $_c >/dev/null && { _LUA=($(whence -p $_c)); break }
 done
 if (( ! $#_LUA )); then
-  for _n in $(whence -pa nvim); do
-    [[ $_n == $FRAME_CHECKOUT/tests/stubs/* ]] && continue
-    _LUA=($_n -l); break
-  done
+  _n=$(real_nvim) && _LUA=($_n -l)
 fi
 
 # _classify — stdin is a rendered screen; prints prompt | menu | none.
@@ -29,7 +26,7 @@ _classify() {
     io.write(m.classify(lines))') "$FRAME_CHECKOUT/layouts/claude_screen.lua" $screen
 }
 
-_need_lua() { (( $#_LUA )) || { skip "no Lua runtime (lua, luajit or nvim)"; return 1 } }
+_need_lua() { (( $#_LUA )) || skip_or_fail "no Lua runtime (lua, luajit or nvim)" }
 
 R='────────────────────────────────────────────────────────────'
 
