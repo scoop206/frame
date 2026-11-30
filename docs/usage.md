@@ -168,6 +168,10 @@ Usage:
                                       current ceiling (3 reserved, not built)
                                       (default off; bare form shows the level)
 
+    frame --version | -V              print this frame's version: the git tag
+                                      or commit of its checkout ("unknown"
+                                      without git)
+
 Example:
     cd $YOUR_GIT_REPO && frame init
     frame wt TOPIC

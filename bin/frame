@@ -161,6 +161,10 @@
 #                                       current ceiling (3 reserved, not built)
 #                                       (default off; bare form shows the level)
 #
+#     frame --version | -V              print this frame's version: the git tag
+#                                       or commit of its checkout ("unknown"
+#                                       without git)
+#
 # Example:
 #     cd $YOUR_GIT_REPO && frame init
 #     frame wt TOPIC
@@ -193,6 +197,9 @@ case "$cmd" in
     # not in the usage text above): reads the hook JSON on stdin and reloads the
     # edited file into this frame's nvim buffer. See commands/reload-editor.sh.
     source "$FRAME_ROOT/commands/reload-editor.sh" "$@"
+    ;;
+  -V|--version)
+    source "$FRAME_ROOT/commands/version.sh" "$@"
     ;;
   ""|-h|--help|help)
     # print the header comment block verbatim (stops at the first non-comment line)
