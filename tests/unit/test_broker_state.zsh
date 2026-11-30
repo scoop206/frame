@@ -3,34 +3,24 @@
 # nvim: the sender's outbox (FrameOutboxAdd/Query, cleared by draining the reply)
 # and the target's per-request FrameBrokerState through queued → inflight →
 # blocked → done. The claude buffer is a `cat` standing in for claude, so the
-# broker has a channel to type into. Skipped when no real nvim is installed.
+# broker has a channel to type into. Skipped when no real nvim is installed (fails in CI).
 source "${${(%):-%x}:A:h:h}/helpers/harness.zsh"
-
-_real_nvim() {
-  local d
-  for d in ${(s.:.)PATH}; do
-    [[ "$d" == "$TESTS_DIR/stubs" ]] && continue
-    [[ -x "$d/nvim" ]] && { print -r -- "$d/nvim"; return 0; }
-  done
-  return 1
-}
 
 # lua_run SCRIPT — source session.lua (claude buffer = cat), run SCRIPT, print
 # what it p()'s. FRAME_ROOT points at a private buffers.json.
 lua_run() {
-  local nv; nv=$(_real_nvim) || return 1
   mkdir -p "$SANDBOX/root/bin"
   print -r -- '[{ "name": "claude", "mode": "durable", "command": "cat" }]' > "$SANDBOX/root/buffers.json"
   { print -r -- 'local function p(...) io.stdout:write(table.concat({...}, " ") .. "\n") end'
     print -r -- "$1"
     print -r -- 'vim.cmd("qa!")'; } > "$SANDBOX/t.lua"
   FRAME_NAME=tgt FRAME_TOPIC=t FRAME_BUFFERS=claude FRAME_ROOT="$SANDBOX/root" \
-    "$nv" --headless -u NONE -c "source $FRAME_CHECKOUT/layouts/session.lua" \
+    "$REAL_NVIM" --headless -u NONE -c "source $FRAME_CHECKOUT/layouts/session.lua" \
     -c "luafile $SANDBOX/t.lua" 2>/dev/null
 }
 
 test_outbox_add_query_and_clear_on_drain() {
-  _real_nvim >/dev/null || { skip "no real nvim"; return 0; }
+  need_real_nvim || return 0
   local out; out=$(lua_run '
 _G.FrameOutboxAdd("x/a#r1", "first")
 _G.FrameOutboxAdd("x/b#r2", "second")
@@ -53,7 +43,7 @@ p("E", (_G.FrameOutboxQuery("y/z#r9"):gsub("\t", "|")))')
 }
 
 test_broker_state_through_a_request_life() {
-  _real_nvim >/dev/null || { skip "no real nvim"; return 0; }
+  need_real_nvim || return 0
   local out; out=$(lua_run '
 local a = _G.FrameBrokerSubmit("one", "remote:me/hub")
 local b = _G.FrameBrokerSubmit("two", "remote:me/hub")
