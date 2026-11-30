@@ -1996,11 +1996,20 @@ frame_services_compose() {
   docker compose -f "$FRAME_SERVICES_COMPOSE" ${_ov:+-f} ${_ov:+"$_ov"} "$@"
 }
 
+_frame_services_warn_misnamed() {
+  # Warn, once per command, about a services.yaml: only services.yml is read.
+  local _f="${XDG_CONFIG_HOME:-$HOME/.config}/frame/services.yaml"
+  [[ -z "${_FRAME_SERVICES_WARNED:-}" && -e "$_f" ]] || return 0
+  typeset -g _FRAME_SERVICES_WARNED=1
+  echo "$WARN_MARK ignoring $_f — frame only reads services.yml" >&2
+}
+
 frame_services_check_override() {
   # Fail, naming the file, if the user's override is broken or would move the
   # stack to another compose project (new containers on empty volumes). The
   # health waits discard compose's errors, so without this a bad override would
-  # hang them. Does nothing when there is no override.
+  # hang them. Does nothing when there is no override (bar the misname warning).
+  _frame_services_warn_misnamed
   local _ov=$(frame_services_override) _out _base
   [[ -n "$_ov" ]] || return 0
   if ! _out=$(frame_services_compose config 2>&1); then
