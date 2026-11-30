@@ -11,6 +11,5 @@
   <polygon points="57,52 71,74 71,90 57,68" fill="#D97757" stroke="#171613" stroke-width="3.5" stroke-linejoin="round"/>
   <polygon points="71,52 82,52 82,84 76,90 71,90" fill="#A94F33" stroke="#171613" stroke-width="3.5" stroke-linejoin="round"/>
 </g>
-  <text x="378" y="196" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="800" font-size="150" fill="#FFFDF6" letter-spacing="-4">frame</text>
-  <text x="773" y="250" text-anchor="end" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="400" font-size="30" fill="#C9A896" letter-spacing="0.5">an AI harness</text>
+  <text x="378" y="230" font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-weight="800" font-size="150" fill="#FFFDF6" letter-spacing="-4">frame</text>
 </svg>

@@ -1,11 +1,22 @@
-# frame
+<p align="center">
+  <img src="assets/frame_banner.png" alt="frame" width="760">
+</p>
+
+# frame = Neovim + Claude Code
+
+**Run many Claude Code sessions across all your repos, on one machine, without them colliding.**
+
+Several Claudes on one repo usually means dev servers fighting over a port, an agent editing main, and worktrees nobody remembers to clean up. frame gives each one its own branch, worktree, ports and Neovim, and lets you drive them all from one CLI or from inside Vim.
+
+- **Isolated work:** `frame wt TOPIC` boots a branch, a worktree and its dev servers on their own ports.
+- **Claude in your editor:** select code and send it with a question using `:FrameClaude`.
+- **Claudes that talk to each other:** `frame req` sends work to another frame, and the reply lands in your inbox.
+- **Guarded delivery:** `frame merge` refuses a dirty primary and aborts cleanly on conflict. `frame wt -d` removes the worktree, branch and dev servers.
+- **Resume anything:** find a past session by what you typed, or bring every frame back after a reboot.
+- **You set the limits:** `frame kv` says whether each Claude may commit, merge, push or deploy without asking.
 
 [![macos](https://github.com/scoop206/frame/actions/workflows/test-macos.yml/badge.svg?branch=main)](https://github.com/scoop206/frame/actions/workflows/test-macos.yml)
 [![linux](https://github.com/scoop206/frame/actions/workflows/test-linux.yml/badge.svg?branch=main)](https://github.com/scoop206/frame/actions/workflows/test-linux.yml)
-
-<p align="center">
-  <img src="assets/frame_banner.png" alt="frame - an AI harness built on zsh, ghostty, neovim, and claude code" width="760">
-</p>
 
 <!-- Record with: vhs assets/demo.tape  (see assets/demo.tape) -->
 <p align="center">
