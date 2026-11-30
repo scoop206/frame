@@ -178,6 +178,11 @@ for _r in "${PICKED[@]}"; do
     echo "$X_MARK $_h: another live frame now has topic '$_t' — skipped" >&2
     _rc=1; continue
   fi
+  # A reboot needs a new enough nvim; a detached frame is only reattached, and
+  # --print boots nothing.
+  if [[ -z "$_detached" ]] && (( ! PRINT )) && ! frame_nvim_ok; then
+    echo "$X_MARK $_h: skipped" >&2; _rc=1; continue
+  fi
 
   if [[ "${REC[type]}" == wt ]]; then
     # Topicless `frame wt` boots the worktree it runs in — its topic comes from

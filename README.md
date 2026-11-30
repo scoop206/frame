@@ -114,7 +114,7 @@ Not shown here: `spawn`,
 
 - zsh
 - git ≥ 2.5
-- neovim (no plugins required) — validated with both a minimalist bare Vim setup and LazyVim
+- neovim ≥ 0.10 (no plugins required) — validated with both a minimalist bare Vim setup and LazyVim
 - claude (Claude Code CLI)
 - docker with the compose v2 plugin (if running shared services)
 - macOS + OrbStack (any docker provider works if already running; auto-start is OrbStack-only) — Linux runs the core workflow, see [Platform support](#platform-support)

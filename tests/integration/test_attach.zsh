@@ -161,4 +161,73 @@ test_restore_skips_frames_with_a_window() {
   assert_contains "$OUT" "nothing to restore"
 }
 
+# ── an nvim too old to boot on ───────────────────────────────────────────────
+
+test_old_nvim_refuses_a_shell_boot() {
+  headless
+  export FAKE_NVIM_VERSION=v0.9.5
+  mkdir -p "$SANDBOX/w" && cd "$SANDBOX/w"
+  run_frame shell jam
+  assert_status 1
+  assert_contains "$OUT" "nvim v0.9.5 at $TESTS_DIR/stubs/nvim is too old"
+  assert_file_absent "$SANDBOX/serve.log"
+  assert_file_absent "$FRAME_STATEDIR/shell-jam.json"
+}
+
+test_old_nvim_still_attaches_to_a_running_frame() {
+  headless
+  export FAKE_NVIM_VERSION=v0.9.5 FAKE_NVIM_VERSION_LOG="$SANDBOX/v.log"
+  plant shell jam 0
+  mkdir -p "$SANDBOX/w" && cd "$SANDBOX/w"
+  run_frame shell jam
+  assert_status 0
+  assert_contains "$OUT" "already running, detached — attaching"
+  assert_contains "$(<$SANDBOX/ui.log)" "--remote-ui"
+  # the wt form, and the commands that never boot: none of them even ask
+  make_repo
+  write_config <<'EOF'
+BUFFERS=()
+EOF
+  plant "$TNAME" topic 0
+  run_frame wt topic
+  assert_status 0
+  assert_contains "$OUT" "already running, detached — attaching"
+  run_frame ls
+  assert_status 0
+  run_frame stop -f "$TNAME/topic"
+  assert_status 0
+  run_frame shell -d jam
+  assert_status 0
+  assert_file_absent "$SANDBOX/v.log"
+}
+
+test_old_nvim_still_tears_down() {
+  make_repo
+  write_config <<'EOF'
+BUFFERS=()
+EOF
+  export FAKE_NVIM_LOG="$SANDBOX/nvim.log"
+  run_frame wt topic
+  assert_status 0
+  export FAKE_NVIM_VERSION=v0.9.5 FAKE_NVIM_VERSION_LOG="$SANDBOX/v.log"
+  run_frame wt -d topic
+  assert_status 0
+  assert_dir_absent "$SANDBOX/_$TNAME-topic"
+  assert_file_absent "$SANDBOX/v.log"
+}
+
+test_old_nvim_restores_only_detached_frames() {
+  [[ "$(uname -s)" == Darwin ]] || { skip "tabs are macOS-only"; return 0; }
+  write_record shell gone "$SANDBOX" sid-g
+  write_record shell jam "$SANDBOX" sid-j
+  plant shell jam 0
+  export FAKE_OSASCRIPT_RESULT="7 8" FAKE_OSASCRIPT_LOG="$SANDBOX/osa.log" FAKE_NVIM_VERSION=v0.9.5
+  run_frame restore --all
+  assert_status 1
+  assert_contains "$OUT" "is too old"
+  assert_contains "$OUT" "shell/gone: skipped"
+  assert_contains "$OUT" "reattached shell/jam"
+  assert_file_absent "$FRAME_RUNDIR/shell-gone.restored"
+}
+
 run_tests "$0"

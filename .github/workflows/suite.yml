@@ -10,12 +10,16 @@ on:
       os:
         required: true
         type: string
+      nvim:
+        description: Neovim release to run on
+        type: string
+        default: v0.12.6
 
 jobs:
   test:
     runs-on: ${{ inputs.os }}
     env:
-      NVIM_VERSION: v0.12.6
+      NVIM_VERSION: ${{ inputs.nvim }}
       # A test that can't find the real nvim fails instead of skipping.
       FRAME_TESTS_REQUIRE_NVIM: 1
     steps:
@@ -42,7 +46,7 @@ jobs:
       # brew mirror involved (Ubuntu's neovim is also too old for the layout).
       # The tarball is cached, so a rerun doesn't depend on the download either,
       # and it is checked against its sha256 whichever way it arrived. Bump
-      # NVIM_VERSION and the hashes together.
+      # the default version above and its hashes together.
       - name: Cache the Neovim tarball
         uses: actions/cache@v4
         continue-on-error: true
@@ -51,12 +55,14 @@ jobs:
           key: nvim-${{ env.NVIM_VERSION }}-${{ runner.os }}-${{ runner.arch }}
       - name: Install Neovim
         run: |
-          case "$RUNNER_OS-$RUNNER_ARCH" in
-            Linux-X64)   build=linux-x86_64 sha=474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87 ;;
-            Linux-ARM64) build=linux-arm64  sha=8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815 ;;
-            macOS-ARM64) build=macos-arm64  sha=1dbd148222b051ba6c307c4d17a318ed083df018a4f6a5a0ce46955ffc9ab87b ;;
-            macOS-X64)   build=macos-x86_64 sha=481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998 ;;
-            *) echo "no Neovim build listed for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
+          case "$NVIM_VERSION-$RUNNER_OS-$RUNNER_ARCH" in
+            v0.12.6-Linux-X64)   build=linux-x86_64 sha=474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87 ;;
+            v0.12.6-Linux-ARM64) build=linux-arm64  sha=8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815 ;;
+            v0.12.6-macOS-ARM64) build=macos-arm64  sha=1dbd148222b051ba6c307c4d17a318ed083df018a4f6a5a0ce46955ffc9ab87b ;;
+            v0.12.6-macOS-X64)   build=macos-x86_64 sha=481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998 ;;
+            # the oldest supported (FRAME_NVIM_MIN), for test-linux.yml
+            v0.10.0-Linux-X64)   build=linux64      sha=be1f0988d0de71c375982b87b86cd28d2bab35ece8285abe3b0aac57604dfc5a ;;
+            *) echo "no Neovim $NVIM_VERSION build listed for $RUNNER_OS-$RUNNER_ARCH" >&2; exit 1 ;;
           esac
           url=https://github.com/neovim/neovim/releases/download/$NVIM_VERSION/nvim-$build.tar.gz
           tgz=$HOME/nvim-dl/nvim.tar.gz

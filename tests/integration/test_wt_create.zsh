@@ -404,4 +404,46 @@ test_resume_missing_value_errors() {
   assert_contains "$OUT" "--resume needs a session id"
 }
 
+# ── an nvim too old to boot on ───────────────────────────────────────────────
+
+test_old_nvim_refuses_before_creating_anything() {
+  setup_project
+  export FAKE_NVIM_VERSION=v0.9.5
+  run_frame wt topic
+  assert_status 1
+  assert_contains "$OUT" "nvim v0.9.5 at $TESTS_DIR/stubs/nvim is too old"
+  assert_dir_absent "$SANDBOX/_$TNAME-topic"
+  assert_branch_absent "$REPO" topic
+  assert_file_absent "$FAKE_NVIM_LOG"
+  assert_file_absent "$FRAME_STATEDIR/$TNAME-topic.json"
+}
+
+test_boot_asks_nvim_its_version_once() {
+  setup_project
+  export FAKE_NVIM_VERSION_LOG="$SANDBOX/v.log"
+  run_frame wt topic
+  assert_status 0
+  assert_eq "$(grep -c . "$SANDBOX/v.log")" 1
+}
+
+test_unreadable_nvim_version_boots() {
+  setup_project
+  export FAKE_NVIM_VERSION=nightly
+  run_frame wt topic
+  assert_status 0
+  assert_file_exists "$FAKE_NVIM_LOG"
+}
+
+test_from_with_an_old_nvim_leaves_the_live_source_alone() {
+  setup_project
+  print -r -- "sid-move" > "$FRAME_RUNDIR/$TNAME-src.session"
+  _plant_src_socket
+  export FAKE_NVIM_EXPR_RESULT=1 FAKE_NVIM_EXPR_LOG="$SANDBOX/expr.log" FAKE_NVIM_VERSION=v0.9.5
+  run_frame wt topic --from src
+  assert_status 1
+  assert_contains "$OUT" "is too old"
+  assert_not_contains "$(<$SANDBOX/expr.log)" "FrameBrokerSubmit"
+  assert_dir_absent "$SANDBOX/_$TNAME-topic"
+}
+
 run_tests "$0"
