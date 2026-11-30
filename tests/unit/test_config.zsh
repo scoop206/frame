@@ -109,4 +109,24 @@ test_port_prefix_leading_digit_gets_underscore() {
   assert_eq "$PORT_PREFIX" "_4MSPECIALTIES_COM"
 }
 
+test_project_buffers_follow_the_config() {
+  # Same checkout as the config.sh that was read, so BUFFERS and the
+  # definitions it names can't come from different places.
+  make_repo
+  frame_load_config
+  assert_eq "$FRAME_PROJECT_BUFFERS" ""          # no config, no project layer
+  write_config <<'EOC'
+NAME=primaryconf
+EOC
+  git -C "$REPO" worktree add -q "$SANDBOX/wt" -b topic
+  cd "$SANDBOX/wt"
+  frame_load_config
+  assert_eq "$FRAME_PROJECT_BUFFERS" "$REPO/.frame/buffers.json"
+  write_local_config "$SANDBOX/wt" <<'EOC'
+NAME=wtlocal
+EOC
+  frame_load_config
+  assert_eq "$FRAME_PROJECT_BUFFERS" "$SANDBOX/wt/.frame/buffers.json"
+}
+
 run_tests "$0"

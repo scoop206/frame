@@ -358,11 +358,13 @@ fi
 frame_guard_nested || exit 1
 
 # BUFFERS is required to boot a frame, and authoritative even when empty:
-# BUFFERS=() opens no buffers. Definitions live in $FRAME_ROOT/buffers.json;
-# BUFFERS says which of them this project's frames open.
+# BUFFERS=() opens no buffers. Definitions come from frame's, the user's and the
+# project's buffers.json (layouts/buffers.lua); BUFFERS says which of them this
+# project's frames open.
 if (( ! ${+BUFFERS} )); then
   echo "$X_MARK frame: .frame/config.sh must define BUFFERS=(…) — the buffers to open" >&2
-  echo "  (definitions: $FRAME_ROOT/buffers.json; e.g. BUFFERS=(claude local))" >&2
+  echo "  (e.g. BUFFERS=(claude local); define your own buffers in .frame/buffers.json" >&2
+  echo "  or ${XDG_CONFIG_HOME:-$HOME/.config}/frame/buffers.json)" >&2
   exit 1
 fi
 
@@ -492,6 +494,7 @@ export FRAME_MAIN_WT="$MAIN_WT"
 export FRAME_WT="$PROJECT_DIR"
 export FRAME_VITE_PORT
 export FRAME_BUFFERS="${BUFFERS[*]}"
+export FRAME_PROJECT_BUFFERS   # set by frame_load_config
 # Config vars referenced by buffers.json are exported under their own names,
 # so the registry reads exactly like the config. FRAME_* stays reserved for
 # frame-computed values with no config counterpart.

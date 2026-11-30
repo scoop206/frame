@@ -14,9 +14,11 @@
 --   FRAME_WT          this frame's own worktree (stable cwd anchor; empty for shell frames)
 --   FRAME_VITE_PORT   this worktree's vite port (title + ngrok target)
 --   FRAME_BUFFERS     the buffers to open (authoritative; empty → none)
+--   FRAME_PROJECT_BUFFERS  the project's own buffer definitions (a path that
+--                     need not exist; empty → no project)
 -- Config vars that buffers.json references (SERVER_CMD, the scanned ports)
 -- are exported by wt.sh under their own names.
--- The buffers themselves come from the buffers.json registry (see below).
+-- The buffers themselves come from the buffers.json files (see below).
 
 vim.o.hidden = true
 
@@ -40,6 +42,14 @@ local vite_port = vim.env.FRAME_VITE_PORT or ''
 local rundir = (vim.env.FRAME_RUNDIR ~= nil and vim.env.FRAME_RUNDIR ~= '')
   and vim.env.FRAME_RUNDIR
   or ((vim.env.XDG_RUNTIME_DIR or '') ~= '' and (vim.env.XDG_RUNTIME_DIR .. '/frame') or '/tmp/frame')
+
+-- Where this file's siblings are, and where the user's own frame config is
+-- (the same path lib/helpers.sh resolves).
+local layout_dir = vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p:h')
+local function user_config_dir()
+  local xdg = vim.env.XDG_CONFIG_HOME or ''
+  return (xdg ~= '' and xdg or ((vim.env.HOME or '') .. '/.config')) .. '/frame'
+end
 
 -- Name the terminal window "<name> [ <topic> :<vite port> ]" so parallel
 -- Ghostty windows are tellable apart — bare name, the topic bracketed with the
@@ -229,8 +239,7 @@ end
 -- Callers treat anything but 1 as not ready. `frame spawn` polls this after
 -- opening a worker's window; the socket alone is not readiness either
 -- (serverstart runs before the buffers open).
-local claude_screen = dofile(
-  vim.fn.fnamemodify(debug.getinfo(1, 'S').source:sub(2), ':p:h') .. '/claude_screen.lua')
+local claude_screen = dofile(layout_dir .. '/claude_screen.lua')
 _G.FrameReady = function()
   local chan, buf = FrameState.chan['claude'], FrameState.buf['claude']
   if not chan or not buf then return 0 end
@@ -969,13 +978,11 @@ end
 -- completion knows which keys are boolean.
 local function kv_decls()
   local keys, defaults = {}, {}
-  local cfg = (vim.env.XDG_CONFIG_HOME ~= nil and vim.env.XDG_CONFIG_HOME ~= '')
-    and vim.env.XDG_CONFIG_HOME or (vim.env.HOME .. '/.config')
   local paths = { (vim.env.FRAME_ROOT or '') .. '/kv.defaults' }
   if (vim.env.FRAME_MAIN_WT or '') ~= '' then
     table.insert(paths, vim.env.FRAME_MAIN_WT .. '/.frame/kv.defaults')
   end
-  table.insert(paths, cfg .. '/frame/kv.defaults')
+  table.insert(paths, user_config_dir() .. '/kv.defaults')
   for _, path in ipairs(paths) do
     if vim.fn.filereadable(path) == 1 then
       for _, line in ipairs(vim.fn.readfile(path)) do
@@ -1289,14 +1296,13 @@ local function term_prefill(cmd_name, cmd)
 end
 
 -- ── buffers ──────────────────────────────────────────────────────────────────
--- Which terminals open is data, not code: $FRAME_ROOT/buffers.json is the
--- single registry of every buffer frame supports — project-unique buffers
--- are defined there too; there is no project-level registry. Per entry:
--- name; mode (bare | durable | prefill, default durable); command — ${VAR}
--- replaced from the environment at boot; optional dir to run in (same ${VAR}
--- replacement; resolving empty → run at the worktree root); env — vars
--- the command reads (a declared contract: unset ones are warned about, never
--- set here); focus — land here after boot.
+-- Which terminals open is data, not code: buffers.lua merges the buffer
+-- definitions from frame's buffers.json, then the user's, then the project's
+-- (later wins, whole entries, by name). Per entry: name; mode (bare | durable |
+-- prefill, default durable); command — ${VAR} replaced from the environment at
+-- boot; optional dir to run in (same ${VAR} replacement; resolving empty → run
+-- at the worktree root); env — vars the command reads (a declared contract:
+-- unset ones are warned about, never set here); focus — land here after boot.
 --
 -- BUFFERS=(…) in config.sh — FRAME_BUFFERS here, required by frame wt — is
 -- authoritative even when empty: exactly those buffers open, and an empty
@@ -1306,27 +1312,39 @@ end
 -- durable command would be a zsh parse error — a broken buffer, not an
 -- instructive failure).
 
-local function read_json(path)
-  if vim.fn.filereadable(path) ~= 1 then return nil end
-  local ok, decoded = pcall(vim.json.decode,
-    table.concat(vim.fn.readfile(path), '\n'))
-  if ok and type(decoded) == 'table' then return decoded end
-  vim.notify('frame: ignoring unparsable ' .. path, vim.log.levels.WARN)
-  return nil
-end
-
 local function interpolate(s)
   return (s:gsub('%${([%w_]+)}', function(v) return vim.env[v] or '' end))
 end
 
-local buffers = read_json((vim.env.FRAME_ROOT or '') .. '/buffers.json') or {}
+local user_buffers = user_config_dir() .. '/buffers.json'
+local project_buffers = vim.env.FRAME_PROJECT_BUFFERS or ''
+local index, layer_warnings = dofile(layout_dir .. '/buffers.lua').load(
+  (vim.env.FRAME_ROOT or '') .. '/buffers.json', { user_buffers, project_buffers })
+for _, w in ipairs(layer_warnings) do
+  vim.notify('frame: ' .. w, vim.log.levels.WARN)
+end
+-- Booted headless, nobody has seen those yet (they're in :messages and the
+-- server log). Point at them once a window attaches — in one short line: a
+-- wrapped message would raise the hit-enter prompt, which stalls RPC.
+if #layer_warnings > 0 and #vim.api.nvim_list_uis() == 0 then
+  local tries = 0
+  local function remind()
+    if #vim.api.nvim_list_uis() > 0 then
+      vim.notify('frame: problems in buffers.json, see :messages', vim.log.levels.WARN)
+      return
+    end
+    tries = tries + 1
+    if tries < 1200 then vim.defer_fn(remind, 500) end
+  end
+  vim.defer_fn(remind, 500)
+end
 
-local picked, index = {}, {}
-for _, b in ipairs(buffers) do index[b.name] = b end
+local picked = {}
 for bname in (vim.env.FRAME_BUFFERS or ''):gmatch('[^%s,]+') do
   if index[bname] then table.insert(picked, index[bname])
   else
-    vim.notify('frame: BUFFERS names unknown buffer "' .. bname .. '"',
+    vim.notify('frame: BUFFERS names unknown buffer "' .. bname .. '" — define it in '
+      .. (project_buffers ~= '' and (project_buffers .. ' or ') or '') .. user_buffers,
       vim.log.levels.WARN)
   end
 end

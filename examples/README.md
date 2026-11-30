@@ -76,6 +76,14 @@ the project's own `docker-compose.yml`. Two things keep it from multiplying
 across frames: it's **profile-gated** (`profiles: ["sidecar"]`) so a bare
 `docker compose up` starts nothing extra, and it's pinned with
 `--project-directory "$MAIN_WT"` so every frame shares one instance instead of
-each worktree spawning its own. A buffer tailing its logs would just be added to
-`BUFFERS`, with the buffer itself defined upstream in
-[`buffers.json`](../buffers.json).
+each worktree spawning its own. A buffer tailing its logs would be
+defined in the project's own `.frame/buffers.json` and added to `BUFFERS`:
+
+```json
+[
+  { "name": "sidecar-logs",
+    "command": "docker compose --project-directory ${FRAME_MAIN_WT} --profile sidecar logs -f sidecar" }
+]
+```
+
+(See [Buffer Definitions](../README.md#buffer-definitions).)

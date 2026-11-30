@@ -32,6 +32,7 @@ test_create_boots_into_nvim() {
   local log=$(<$FAKE_NVIM_LOG)
   assert_contains "$log" "argv: -S $FRAME_CHECKOUT/layouts/session.lua"
   assert_contains "$log" "cwd: $SANDBOX/_$TNAME-topic"
+  assert_contains "$log" "FRAME_PROJECT_BUFFERS=$REPO/.frame/buffers.json"   # where its config came from
   assert_contains "$log" "FRAME_NAME=$TNAME"
   assert_contains "$log" "FRAME_TOPIC=topic"
   assert_contains "$log" "FRAME_WT=$SANDBOX/_$TNAME-topic"
@@ -42,6 +43,9 @@ test_missing_buffers_refuses_to_boot() {
   run_frame wt topic
   assert_status 1
   assert_contains "$OUT" "must define BUFFERS"
+  assert_contains "$OUT" ".frame/buffers.json"
+  assert_contains "$OUT" "$HOME/.config/frame/buffers.json"
+  assert_not_contains "$OUT" "$FRAME_CHECKOUT/buffers.json"
   assert_dir_absent "$SANDBOX/_$TNAME-topic"
 }
 
