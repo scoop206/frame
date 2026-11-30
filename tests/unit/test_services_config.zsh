@@ -227,6 +227,40 @@ compose -f $_base ps"
     "compose -f $_base -f $HOME/.config/frame/services.yml ps"
 }
 
+test_services_yaml_warns_once_and_still_starts() {
+  _fake_docker
+  local _y="$HOME/.config/frame/services.yaml" _out _rc _with
+  mkdir -p "${_y:h}"; print "services: {}" > "$_y"
+  for _with in "" services.yml; do
+    if [[ -n "$_with" ]]; then _override; fi
+    _out=$( { frame_services_up && ensure_pg_db p && ensure_minio_bucket b; } 2>&1 ) \
+      && _rc=0 || _rc=$?
+    assert_eq "$_rc" "0"
+    assert_eq "$(print -r -- "$_out" | grep -cF "ignoring $_y")" "1" "override: ${_with:-none}"
+    assert_contains "$_out" "only reads services.yml"
+  done
+  # ignored means ignored: it never reaches docker
+  assert_not_contains "$(<$HOME/docker.log)" "services.yaml"
+}
+
+test_services_yaml_warns_on_down_and_ps() {
+  mkdir -p "$SANDBOX/bin" "$HOME/.config/frame"
+  print -r -- '#!/bin/sh
+echo "name: frame"' > "$SANDBOX/bin/docker"
+  chmod +x "$SANDBOX/bin/docker"
+  export PATH="$SANDBOX/bin:$PATH"
+  local _c
+  for _c in down ps; do
+    rm -f "$HOME/.config/frame/services.yaml"
+    run_frame services $_c
+    assert_not_contains "$OUT" "ignoring"
+    print "services: {}" > "$HOME/.config/frame/services.yaml"
+    run_frame services $_c
+    assert_status 0
+    assert_eq "$(print -r -- "$OUT" | grep -c ignoring)" "1"
+  done
+}
+
 test_slow_health_wait_mentions_the_override_only_when_there_is_one() {
   assert_eq "$(_frame_services_wait_hint 60 postgres 2>&1)" ""
   _override

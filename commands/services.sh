@@ -11,8 +11,8 @@ _stack() {
   # may use variables it exports.
   if [[ -n "$(frame_services_override)" ]]; then
     frame_source_machine_config
-    frame_services_check_override || return 1
   fi
+  frame_services_check_override || return 1
   frame_services_compose "$@"
 }
 
