@@ -1,0 +1,14 @@
+# What a runtime install doesn't need stays out of source archives (git archive,
+# GitHub's tag tarballs). Nothing else reads export-ignore: clones, the Pages
+# build (actions/checkout) and GitHub's README are unaffected.
+# tests/unit/test_archive.zsh checks that every runtime file is still in there.
+/.frame             export-ignore
+/.gitattributes     export-ignore
+/.github            export-ignore
+/.gitignore         export-ignore
+/Makefile           export-ignore
+/site               export-ignore
+/tests              export-ignore
+# all of assets/ but the icon the banner app is built from (commands/notifier.sh)
+/assets/*           export-ignore
+/assets/frame_badge.png -export-ignore
