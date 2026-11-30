@@ -67,4 +67,179 @@ test_ensure_minio_bucket_failure_is_loud_and_nonzero() {
   assert_not_contains "$_out" "✓"
 }
 
+# ── the user's override (~/.config/frame/services.yml) ───────────────────────
+
+_fake_docker() {
+  # Log each call's arguments one per line, so spacing and quoting differences
+  # show. `config` answers like compose: the merged project name, the services,
+  # or a failure, from FAKE_* below.
+  docker() {
+    print -r -- "docker" >> "$HOME/docker.log"
+    print -rl -- "$@" >> "$HOME/docker.log"
+    print -r -- "--" >> "$HOME/docker.log"
+    local _merged=0
+    [[ "$*" == *services.yml* ]] && _merged=1
+    case "$*" in
+      *" config --services") print -l minio postgres redis ;;
+      *" config")
+        if (( _merged )) && [[ -n "${FAKE_OVERRIDE_ERROR:-}" ]]; then
+          print -r -- "$FAKE_OVERRIDE_ERROR" >&2; return 1
+        fi
+        [[ -n "${FAKE_BASE_ERROR:-}" ]] && return 1
+        print "name: frame" ;;
+      *"SELECT 1"*) print 1 ;;
+    esac
+    return 0
+  }
+  curl() { return 0; }
+}
+
+_calls() { print -rl -- "docker" "$@" "--"; }
+
+_override() {
+  # the real file's content is irrelevant to the stub; only its path matters
+  mkdir -p "${XDG_CONFIG_HOME:-$HOME/.config}/frame"
+  print "services: {}" > "${XDG_CONFIG_HOME:-$HOME/.config}/frame/services.yml"
+}
+
+test_no_override_passes_exactly_the_stock_arguments() {
+  _fake_docker
+  local _want
+  frame_services_up >/dev/null
+  _want=$(_calls info; _calls compose -f "$_compose" up -d postgres minio
+    _calls compose -f "$_compose" exec -T postgres pg_isready -U frame -d frame)
+  assert_eq "$(<$HOME/docker.log)" "$_want"
+
+  rm "$HOME/docker.log"; ensure_pg_db proj >/dev/null
+  _want=$(
+    _calls compose -f "$_compose" exec -T postgres psql -U frame -d frame \
+      -v ON_ERROR_STOP=1 -qAt -c "SELECT 1 FROM pg_roles WHERE rolname='proj'"
+    _calls compose -f "$_compose" exec -T postgres psql -U frame -d frame \
+      -v ON_ERROR_STOP=1 -qAt -c "SELECT 1 FROM pg_database WHERE datname='proj'")
+  assert_eq "$(<$HOME/docker.log)" "$_want"
+
+  rm "$HOME/docker.log"; ensure_minio_bucket b >/dev/null
+  assert_eq "$(sed -n 2,8p $HOME/docker.log)" \
+    "$(print -rl -- compose -f "$_compose" exec -T minio sh)"
+}
+
+test_override_is_a_second_f_everywhere() {
+  _fake_docker; _override
+  local _ov="$HOME/.config/frame/services.yml" _n
+  frame_services_up postgres >/dev/null
+  ensure_pg_db proj >/dev/null
+  ensure_minio_bucket b >/dev/null
+  # every call that acts on the stack (not the base-only `config` comparison)
+  _n=$(grep -c -x -e exec -e up "$HOME/docker.log")
+  assert_eq "$_n" "5"
+  assert_eq "$(grep -x -B1 -e exec -e up "$HOME/docker.log" | grep -cFx "$_ov")" "$_n"
+  assert_contains "$(<$HOME/docker.log)" \
+    "$(print -rl -- compose -f "$_compose" -f "$_ov" up -d postgres)"
+  assert_not_contains "$(<$HOME/docker.log)" "--project-directory"
+}
+
+test_override_extra_services_come_up_by_default() {
+  _fake_docker; _override
+  frame_services_up >/dev/null
+  assert_contains "$(<$HOME/docker.log)" "$(print -rl -- up -d postgres minio redis --)"
+}
+
+test_override_found_under_xdg_config_home_with_spaces() {
+  _fake_docker
+  export XDG_CONFIG_HOME="$SANDBOX/my config"
+  _override
+  frame_services_compose ps
+  assert_eq "$(<$HOME/docker.log)" \
+    "$(_calls compose -f "$_compose" -f "$XDG_CONFIG_HOME/frame/services.yml" ps)"
+}
+
+test_reassigned_services_compose_still_leads() {
+  _fake_docker
+  FRAME_SERVICES_COMPOSE=/elsewhere/compose.yml
+  frame_services_compose ps
+  _override
+  frame_services_compose ps
+  assert_eq "$(<$HOME/docker.log)" "$(
+    _calls compose -f /elsewhere/compose.yml ps
+    _calls compose -f /elsewhere/compose.yml -f "$HOME/.config/frame/services.yml" ps)"
+}
+
+test_machine_config_can_reassign_services_compose() {
+  _fake_docker
+  mkdir -p "$HOME/.config/frame"
+  print 'FRAME_SERVICES_COMPOSE=/elsewhere/compose.yml' > "$HOME/.config/frame/config.sh"
+  frame_services_up postgres >/dev/null
+  assert_contains "$(<$HOME/docker.log)" \
+    "$(print -rl -- compose -f /elsewhere/compose.yml up -d postgres)"
+}
+
+test_malformed_override_names_the_file_and_starts_nothing() {
+  _fake_docker; _override
+  local FAKE_OVERRIDE_ERROR="yaml: line 3: did not find expected node content"
+  local _fn _out _rc
+  for _fn in frame_services_up wait_for_pg "ensure_pg_db p" "ensure_minio_bucket b"; do
+    _out=$( ${=_fn} 2>&1 ) && _rc=0 || _rc=$?
+    assert_eq "$_rc" "1" "$_fn should fail"
+    assert_contains "$_out" "$HOME/.config/frame/services.yml"
+    assert_contains "$_out" "did not find expected node content"
+  done
+  assert_eq "$(grep -c -x -e up -e exec "$HOME/docker.log")" "0"
+}
+
+test_broken_stock_file_is_not_blamed_on_the_override() {
+  _fake_docker; _override
+  local FAKE_OVERRIDE_ERROR="boom" FAKE_BASE_ERROR=1
+  local _out _rc
+  _out=$( frame_services_check_override 2>&1 ) && _rc=0 || _rc=$?
+  assert_eq "$_rc" "0"
+  assert_eq "$_out" ""
+}
+
+test_override_that_renames_the_project_is_refused() {
+  _override
+  docker() { [[ "$*" == *services.yml* ]] && print "name: other" || print "name: frame"; }
+  local _out _rc
+  _out=$( frame_services_check_override 2>&1 ) && _rc=0 || _rc=$?
+  assert_eq "$_rc" "1"
+  assert_contains "$_out" "$HOME/.config/frame/services.yml"
+  assert_contains "$_out" "'other' instead of 'frame'"
+}
+
+test_services_down_and_ps_use_the_override() {
+  # black-box: a docker on PATH that logs, in place of the tripwire stub
+  mkdir -p "$SANDBOX/bin"
+  print -r -- '#!/bin/sh
+echo "$*" >> "$HOME/docker.log"; echo "name: frame"' > "$SANDBOX/bin/docker"
+  chmod +x "$SANDBOX/bin/docker"
+  export PATH="$SANDBOX/bin:$PATH"
+  run_frame services down
+  assert_status 0
+  run_frame services ps
+  local _base="$FRAME_CHECKOUT/services/docker-compose.yml"
+  assert_eq "$(<$HOME/docker.log)" "compose -f $_base down
+compose -f $_base ps"
+  _override
+  run_frame services down
+  run_frame services ps
+  assert_contains "$(<$HOME/docker.log)" \
+    "compose -f $_base -f $HOME/.config/frame/services.yml down"
+  assert_contains "$(<$HOME/docker.log)" \
+    "compose -f $_base -f $HOME/.config/frame/services.yml ps"
+}
+
+test_slow_health_wait_mentions_the_override_only_when_there_is_one() {
+  assert_eq "$(_frame_services_wait_hint 60 postgres 2>&1)" ""
+  _override
+  assert_eq "$(_frame_services_wait_hint 59 postgres 2>&1)" ""
+  assert_contains "$(_frame_services_wait_hint 60 postgres 2>&1)" "services.yml"
+}
+
+test_stack_is_driven_only_through_the_helper() {
+  # a new `docker compose -f "$FRAME_SERVICES_COMPOSE"` would miss the override;
+  # the helper and the check's two base-only reads are the exceptions.
+  local _hits=$(cat "$FRAME_ROOT"/lib/*.sh "$FRAME_ROOT"/commands/*.sh "$FRAME_ROOT"/bin/frame \
+    | grep 'docker compose -f' | grep -v ' config ' | grep -c .)
+  assert_eq "$_hits" "1"
+}
+
 run_tests "$0"
