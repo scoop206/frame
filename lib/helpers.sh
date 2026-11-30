@@ -1971,19 +1971,86 @@ ensure_docker() {
   fi
 }
 
+frame_services_override() {
+  # Print the user's compose override (~/.config/frame/services.yml) if there is
+  # one. User-level only: every project shares the stack, so no project may
+  # shape it.
+  local _f="${XDG_CONFIG_HOME:-$HOME/.config}/frame/services.yml"
+  [[ -f "$_f" ]] && print -r -- "$_f"
+  return 0
+}
+
+frame_services_compose() {
+  # frame_services_compose ARGS… — docker compose on the shared stack: frame's
+  # file, then the user's override when there is one. Every use of the stack
+  # goes through here. No --project-directory: compose keeps taking the first
+  # file's directory, so relative paths in an override resolve against frame's
+  # install (hence the README's "absolute or ~ paths only").
+  local _ov=$(frame_services_override)
+  docker compose -f "$FRAME_SERVICES_COMPOSE" ${_ov:+-f} ${_ov:+"$_ov"} "$@"
+}
+
+frame_services_check_override() {
+  # Fail, naming the file, if the user's override is broken or would move the
+  # stack to another compose project (new containers on empty volumes). The
+  # health waits discard compose's errors, so without this a bad override would
+  # hang them. Does nothing when there is no override.
+  local _ov=$(frame_services_override) _out _base
+  [[ -n "$_ov" ]] || return 0
+  if ! _out=$(frame_services_compose config 2>&1); then
+    # Frame's own file fails too: not the override's doing. Let the real
+    # command report it.
+    docker compose -f "$FRAME_SERVICES_COMPOSE" config >/dev/null 2>&1 || return 0
+    echo "$X_MARK your services override is invalid: $_ov" >&2
+    print -r -- "$_out" | sed 's/^/  /' >&2
+    echo "  fix it, or move it away to run frame's stock services" >&2
+    return 1
+  fi
+  _base=$(docker compose -f "$FRAME_SERVICES_COMPOSE" config 2>/dev/null) || return 0
+  _base=$(print -r -- "$_base" | sed -n 's/^name: //p')
+  _out=$(print -r -- "$_out" | sed -n 's/^name: //p')
+  if [[ "$_out" != "$_base" ]]; then
+    echo "$X_MARK your services override sets a project name: $_ov" >&2
+    echo "  '$_out' instead of '$_base' would start a second stack on empty volumes." >&2
+    echo "  remove its top-level 'name:' line" >&2
+    return 1
+  fi
+}
+
+_frame_services_wait_hint() {
+  # _frame_services_wait_hint TRIES SERVICE — one line when a health wait drags
+  # on while an override is in play (a wrong image, a moved port).
+  local _ov
+  [[ "$1" == 60 ]] || return 0
+  _ov=$(frame_services_override)
+  [[ -n "$_ov" ]] || return 0
+  echo "$WARN_MARK still waiting for $2 — check 'frame services ps' and $_ov" >&2
+}
+
 frame_services_up() {
-  # frame_services_up [postgres] [minio] — start (default: both) and wait ready.
+  # frame_services_up [postgres] [minio] — start (default: both, plus any
+  # services the user's override adds) and wait ready.
   # Compose interpolates FRAME_PG_*/FRAME_MINIO_* credential overrides from the
   # environment; source the machine config here too so `frame services up` from
   # a bare shell (no frame_load_config) still sees them.
   frame_source_machine_config
   ensure_docker
-  if (( $# == 0 )); then set -- postgres minio; fi
+  frame_services_check_override || return 1
+  local _ov=$(frame_services_override)
+  if (( $# == 0 )); then
+    set -- postgres minio
+    if [[ -n "$_ov" ]]; then
+      local _all
+      _all=$(frame_services_compose config --services 2>/dev/null) || _all=""
+      set -- "$@" ${${(f)_all}:#(postgres|minio)}
+    fi
+  fi
   echo "$RUN_MARK starting shared services: $*…"
-  if ! docker compose -f "$FRAME_SERVICES_COMPOSE" up -d "$@"; then
+  if ! frame_services_compose up -d "$@"; then
     echo "$X_MARK frame services failed to start. If a port is taken, an old" >&2
     echo "  per-project stack may still be running (its minio binds :9000):" >&2
     docker ps --format '  {{.Names}}  {{.Ports}}' | grep -E '5432|9000|9001' >&2 || true
+    if [[ -n "$_ov" ]]; then echo "  Your override is also in play: $_ov" >&2; fi
     return 1
   fi
   local _s
@@ -1996,19 +2063,26 @@ frame_services_up() {
 }
 
 wait_for_pg() {
+  frame_services_check_override || return 1
+  local _tries=0
   echo "$RUN_MARK waiting for postgres…"
-  until docker compose -f "$FRAME_SERVICES_COMPOSE" exec -T postgres \
+  until frame_services_compose exec -T postgres \
         pg_isready -U "${FRAME_PG_USER:-frame}" -d frame >/dev/null 2>&1; do
     sleep 0.5
+    _frame_services_wait_hint $(( ++_tries )) postgres
   done
   echo "$OK_MARK postgres ready"
 }
 
 wait_for_url() {
   # wait_for_url URL [LABEL]
-  local _url=$1 _label=${2:-$1}
+  local _url=$1 _label=${2:-$1} _tries=0
   echo "$RUN_MARK waiting for $_label…"
-  until curl -sf "$_url" >/dev/null 2>&1; do sleep 0.5; done
+  until curl -sf "$_url" >/dev/null 2>&1; do
+    sleep 0.5
+    # projects wait on their own URLs here too; the hint is for shared minio
+    if [[ "$_label" == minio ]]; then _frame_services_wait_hint $(( ++_tries )) minio; fi
+  done
   echo "$OK_MARK $_label ready"
 }
 
@@ -2017,8 +2091,9 @@ ensure_pg_db() {
   # role, on the shared postgres. Role-per-project keeps one project's tests
   # from touching another's database.
   local _db=$1 _pass=${2:-devpassword}
+  frame_services_check_override || return 1
   local -a _psql
-  _psql=(docker compose -f "$FRAME_SERVICES_COMPOSE" exec -T postgres
+  _psql=(frame_services_compose exec -T postgres
          psql -U "${FRAME_PG_USER:-frame}" -d frame -v ON_ERROR_STOP=1 -qAt)
   if [[ "$("${_psql[@]}" -c "SELECT 1 FROM pg_roles WHERE rolname='$_db'")" != 1 ]]; then
     "${_psql[@]}" -c "CREATE ROLE \"$_db\" LOGIN PASSWORD '$_pass'" >/dev/null
@@ -2037,7 +2112,8 @@ ensure_minio_bucket() {
   # alias uses the container's own MINIO_ROOT_* env, so it always matches the
   # credentials minio was started with (FRAME_MINIO_* overrides included).
   local _b=$1 _out
-  if ! _out=$(docker compose -f "$FRAME_SERVICES_COMPOSE" exec -T minio sh -c '
+  frame_services_check_override || return 1
+  if ! _out=$(frame_services_compose exec -T minio sh -c '
         mc alias set local http://localhost:9000 \
           "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null &&
         mc mb --ignore-existing "local/$1"' sh "$_b" 2>&1); then

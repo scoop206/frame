@@ -2,6 +2,8 @@
 # Postgres is multi-tenant via databases/roles (ensure_pg_db), minio via
 # buckets (ensure_minio_bucket). Standard ports: projects no longer need
 # per-project offsets — everyone connects to localhost:5432 / localhost:9000.
+# Don't edit this file, an upgrade replaces it: put your changes in
+# ~/.config/frame/services.yml (README, "Customizing the stack").
 name: frame
 
 services:
