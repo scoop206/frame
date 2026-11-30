@@ -840,7 +840,30 @@ SERVICE_PORT="$PORT"`).
 
 ## Buffer Definitions
 
-Every buffer type a project can instantiate needs to be in the [buffers.json](buffers.json) Frame registry.
+A buffer type has to be defined before `BUFFERS` can name it. Definitions are read from up to three files, all the
+same shape:
+
+1. frame's own [buffers.json](buffers.json) — what ships with frame
+2. `~/.config/frame/buffers.json` — yours, for every project on this machine
+3. `.frame/buffers.json` — the project's, committed (read from the same checkout as `.frame/config.sh`)
+
+They merge by `name`: a later file's entry replaces the **whole** entry of the same name, the others are kept, and new
+names are added. (Frames with no project config — a plain `frame shell` — use the first two.) Don't edit frame's own
+file: an upgrade replaces it. For example, a project that adds a log buffer and runs vite through pnpm:
+
+```json
+[
+  { "name": "logs",
+    "command": "tail -f log/dev.log" },
+
+  { "name": "vite",
+    "command": "pnpm dev",
+    "dir": "${VITE_DIR}",
+    "env": ["FRAME_VITE_PORT", "FRAME_HMR_PORT"] }
+]
+```
+
+Defining a buffer doesn't open it — add its name to `BUFFERS` too, e.g. `BUFFERS=(claude local vite logs)`.
 
 Per entry:
 
@@ -852,6 +875,16 @@ Per entry:
 | dir     | subdirectory to run in — same `${VAR}` replacement (e.g. `vite` runs in `${VITE_DIR}`); resolving empty → the worktree root                                |
 | env     | vars the command reads — a declared contract; frame warns at boot if unset                                                                                 |
 | focus   | land here after boot                                                                                                                                       |
+
+Commands run inside `zsh -c "…"`, so keep quotes out of them — put anything fancier in a script and run that.
+
+A file that isn't valid JSON, or an entry that can't work, is skipped with a warning naming the file (`:messages` shows
+it) and the frame boots with the rest.
+
+You can redefine `claude`, e.g. to pass it more flags (`"command": "claude ${FRAME_CLAUDE_FLAGS} --verbose"`). Frame
+relies on that buffer, so an override has to be `durable`, include `${FRAME_CLAUDE_FLAGS}` (frame's hooks and session
+resume), run something with `claude` in its name, and not set `dir`; otherwise it's refused and the definition
+underneath stands. Repeat `"focus": true` to keep landing there. `claude` itself must still be on your `PATH`.
 
 ## Shared (Centralized) Services
 

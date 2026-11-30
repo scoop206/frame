@@ -359,7 +359,7 @@ frame_guard_nested || exit 1
 # Defaults, reset rather than inherited: booted from inside a worktree frame,
 # its exported SERVER_CMD/FRAME_VITE_PORT would otherwise leak into this one.
 BUFFERS=(claude local)
-SERVER_CMD="" VITE_DIR="" PORT_PREFIX="" FRAME_VITE_PORT=""
+SERVER_CMD="" VITE_DIR="" PORT_PREFIX="" FRAME_VITE_PORT="" FRAME_PROJECT_BUFFERS=""
 cd "$DIR"
 # frame_project_root skips a $HOME dotfiles repo; no git installed → no hint.
 if (( $+commands[git] )) && frame_project_root >/dev/null; then
@@ -379,6 +379,7 @@ for _f in .frame/local/config.sh .frame/config.sh; do
   : "${PORT_PREFIX:=${(U)${NAME:-${DIR:t}}//[^[:alnum:]]/_}}"
   [[ "$PORT_PREFIX" == [0-9]* ]] && PORT_PREFIX="_$PORT_PREFIX"
   NAME=$_self[1] TOPIC=$_self[2] DIR=$_self[3]
+  FRAME_PROJECT_BUFFERS="$DIR/.frame/buffers.json"
   echo "$OK_MARK using $DIR/$_f — buffers: ${BUFFERS[*]:-(none)}"
   # A frame project: pre-accept claude's folder-trust dialog here, the same bar
   # `frame wt` trusts its worktrees on (and this config was just sourced as
@@ -406,6 +407,7 @@ export FRAME_MAIN_WT=""
 export FRAME_WT=""
 export FRAME_VITE_PORT
 export FRAME_BUFFERS="${BUFFERS[*]}"
+export FRAME_PROJECT_BUFFERS   # empty without a project config
 # Config vars buffers.json reads (only set by a project config; see wt.sh).
 export SERVER_CMD
 export VITE_DIR="${VITE_DIR:-web}"

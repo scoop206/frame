@@ -350,10 +350,16 @@ frame_load_config() {
   # override or unset what it defines.
   frame_source_machine_config
 
+  # FRAME_PROJECT_BUFFERS: the project's own buffer definitions (which need not
+  # exist), from the same checkout as the config whose BUFFERS names them.
   local _dir _f _cfg=""
+  typeset -g FRAME_PROJECT_BUFFERS=""
   for _dir in "$PROJECT_ROOT" "$MAIN_WT"; do
     for _f in "$_dir/.frame/local/config.sh" "$_dir/.frame/config.sh"; do
-      if [[ -f "$_f" ]]; then _cfg=$_f; break 2; fi
+      if [[ -f "$_f" ]]; then
+        _cfg=$_f FRAME_PROJECT_BUFFERS="$_dir/.frame/buffers.json"
+        break 2
+      fi
     done
   done
   if [[ -n "$_cfg" ]]; then

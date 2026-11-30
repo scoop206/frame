@@ -363,6 +363,7 @@ test_shell_honors_config_without_C() {
   assert_contains "$OUT" "buffers: claude local server"
   local log=$(<$FAKE_NVIM_LOG)
   assert_contains "$log" "FRAME_BUFFERS=claude local server"
+  assert_contains "$log" "FRAME_PROJECT_BUFFERS=$SANDBOX/frames/jam/.frame/buffers.json"
   assert_contains "$log" "FRAME_TOPIC=jam"
   assert_contains "$log" "cwd: $SANDBOX/frames/jam"
 }
@@ -712,6 +713,17 @@ test_shell_recent_is_exclusive_with_find() {
   run_frame shell taxes --recent --find tax
   assert_status 2
   assert_contains "$OUT" "mutually exclusive"
+}
+
+test_shell_without_config_has_no_project_buffers() {
+  # Not even one inherited from the frame it's booted from, nor a buffers.json
+  # sitting in a dir with no config.
+  export FAKE_NVIM_LOG="$SANDBOX/nvim.log" FRAME_PROJECT_BUFFERS=/elsewhere/.frame/buffers.json
+  mkdir -p "$SANDBOX/frames/jam/.frame" && cd "$SANDBOX/frames/jam"
+  print -r -- '[]' > .frame/buffers.json
+  run_frame shell jam
+  assert_status 0
+  assert_contains "$(<$FAKE_NVIM_LOG)" "FRAME_PROJECT_BUFFERS="$'\n'
 }
 
 run_tests "$0"
