@@ -147,6 +147,19 @@ skip on Linux, where their refusal paths are tested instead.
 
 ### Install Frame
 
+**With Homebrew** (macOS and Linux). Use the full name:
+
+```bash
+brew install scoop206/tap/frame
+frame --help   # verify
+```
+
+It doesn't install Neovim or Claude Code: those are yours to have, along with
+anything else you need from [Prerequisites](#prerequisites). The formula lives in
+[scoop206/homebrew-tap](https://github.com/scoop206/homebrew-tap).
+
+**From a clone**, for developing frame or following `main`:
+
 ```bash
 # 1. Clone Frame
 git clone https://github.com/scoop206/frame.git
@@ -162,14 +175,35 @@ source ~/.zshrc
 frame --help
 ```
 
+If you have both, whichever comes first on your `PATH` wins (`which -a frame`
+lists them in order).
+
 ### Upgrading
 
-Run these in your Frame checkout:
+**With Homebrew:**
+
+```bash
+brew update && brew upgrade scoop206/tap/frame
+```
+
+**From a clone**, run these in your Frame checkout:
 
 ```bash
 git pull            # upgrade to the latest
 git checkout TAG    # stay on a release
 git checkout main   # go back, then git pull as usual
+```
+
+Frames that are running when you upgrade frame keep working, but restart them to
+get the new version.
+
+**Before upgrading Neovim** (a bare `brew upgrade` can do that too), stop your
+frames, and bring them back after. Do it from a terminal outside any frame:
+
+```bash
+frame stop --all
+# upgrade Neovim
+frame restore --all   # on Linux, prints the commands to run
 ```
 
 Include the output of `frame --version` in bug reports.
@@ -222,7 +256,8 @@ are bases, `cloudflare` is a layer. Copying one is the quickest start:
 
 ```bash
 mkdir -p ~/.config/frame/types
-cp -R path/to/frame/templates/types/generic ~/.config/frame/types/mytype
+FRAME="$(brew --prefix)/opt/frame/libexec"   # from a clone: FRAME=path/to/frame
+cp -R "$FRAME/templates/types/generic" ~/.config/frame/types/mytype
 frame init --types   # mytype is listed as (yours)
 ```
 
