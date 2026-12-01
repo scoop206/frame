@@ -6,7 +6,7 @@
 The complete output of `frame --help`, kept current by CI.
 
 ```text
-frame - an AI harness built on: zsh, ghostty, neovim, and claude code
+frame - run many Claude Code sessions across your repos without collisions
 
 A frame is a terminal window running neovim as its buffer-management layer —
 running Claude with supporting service buffers and a terminal (local).
