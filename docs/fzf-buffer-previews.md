@@ -26,12 +26,20 @@ their highlighted preview.
 
 Opt in from your init.lua by redefining `:Buffers` (fzf.vim skips its
 default definition when the command already exists, and the last definition
-wins regardless of load order):
+wins regardless of load order). Set the path on the `frame_buf_preview` line to
+where your frame is:
+
+- Homebrew: `$(brew --prefix)/opt/frame/libexec/bin/buf-preview.sh`. Neovim
+  doesn't run `$(…)` inside a path, so put in what `brew --prefix` prints:
+  `/opt/homebrew` on Apple silicon, `/usr/local` on an Intel Mac,
+  `/home/linuxbrew/.linuxbrew` on Linux, unless you moved it. Keep the `opt`
+  path, which stays the same across upgrades.
+- A clone: `bin/buf-preview.sh` in it.
 
 ```lua
 -- frame: buffer-first :Buffers preview — terminal buffers preview their live
 -- content; file buffers keep fzf.vim's stock (bat) preview.
-local frame_buf_preview = vim.fn.expand('~/git_repos/frame/bin/buf-preview.sh')
+local frame_buf_preview = vim.fn.expand('/opt/homebrew/opt/frame/libexec/bin/buf-preview.sh')
 if vim.fn.executable(frame_buf_preview) == 1 then
   vim.api.nvim_create_user_command('Buffers', function(o)
     local stock = vim.api.nvim_get_runtime_file('bin/preview.sh', false)[1] or ''
