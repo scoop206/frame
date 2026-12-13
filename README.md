@@ -460,7 +460,10 @@ Ghostty quitting, `:FrameQuit`, or `frame stop`.
 - `frame restore` lists the frames with a record but no live session (STATE is
   `stopped` or `died`), plus the `detached` ones, and at a terminal asks which
   to bring back. A detached frame is attached; the rest are rebooted.
-  `frame restore TOPIC` or `--all` skips the question. Each one reboots in its
+  `frame restore TOPIC` or `--all` skips the question. `--all` takes the
+  frames from the last outage: those that went down within an hour of the most
+  recent one, plus the detached ones. It names any older frames and leaves them
+  down; `--all --older` brings those back too. Each one reboots in its
   own Ghostty tab — `frame wt --resume ID` in its worktree, or
   `frame shell -C DIR TOPIC --resume ID` — and its claude is told at
   SessionStart that it was interrupted (its last turn may be cut off, dev
@@ -472,7 +475,7 @@ Ghostty quitting, `:FrameQuit`, or `frame stop`.
 
 A reboot ends every frame, but the records stay. Before you restart, stop your
 frames with `frame stop --all`; after you log back in, `frame restore --all`
-reopens them all, each claude resumed. A frame you didn't stop first still has
+reopens the ones you stopped, each claude resumed. A frame you didn't stop first still has
 its record and comes back the same way, listed as `died`.
 
 ## Notifications

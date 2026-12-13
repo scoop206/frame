@@ -1265,6 +1265,23 @@ else
     desc = 'Tear down this casual frame (quit the session; the scratch dir is kept)' })
 end
 
+-- Heartbeat: touch this frame's durable record every minute, so its mtime says
+-- when a frame that died was last up (`frame restore --all` goes by it). utime
+-- never creates the file, so a torn-down frame's record stays gone.
+do
+  local statedir = vim.env.FRAME_STATEDIR or ''
+  if statedir ~= '' then
+    local record = statedir .. '/' .. name .. '-' .. topic .. '.json'
+    local uv = vim.uv or vim.loop
+    local beat = uv.new_timer()
+    beat:start(60000, 60000, function()
+      local now = os.time()
+      uv.fs_utime(record, now, now, function() end)
+    end)
+    beat:unref()
+  end
+end
+
 local function term(cmd_name, cmd)
   vim.cmd.terminal(cmd ~= '' and cmd or nil)
   vim.cmd('keepalt file ' .. cmd_name)

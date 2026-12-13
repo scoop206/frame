@@ -3,7 +3,8 @@
 #
 #   frame restore                  list them; at a terminal, pick which to reboot
 #   frame restore TOPIC            reboot that one (a topic, or NAME/TOPIC)
-#   frame restore --all            reboot every one
+#   frame restore --all            reboot the ones from the last outage (below)
+#   frame restore --all --older    reboot every one, however old
 #   frame restore --print [...]    print the boot commands instead of opening tabs
 #
 # Every frame leaves a durable record in $FRAME_STATEDIR (see
@@ -25,19 +26,28 @@
 # finds it still running and attaches to it (frame_reattach_or_refuse). Off
 # macOS (no AppleScript tabs), --print is implied: run each printed command in
 # its own terminal. A record you don't want back is just a file — rm it.
+#
+# --all means the frames you just lost, not every record ever left behind: the
+# ones that went down within an hour of the most recent, plus any detached.
+# Older ones are named and left down. A frame's down time is its stopped_at, or
+# for one that died, its record's mtime — a running frame touches its record
+# every minute (layouts/session.lua). The cutoff is kept in
+# $FRAME_STATEDIR/.restore-cutoff, so running --all again doesn't move on to the
+# next older batch.
 # Sourced by bin/frame; helpers + set -euo pipefail already active.
 
 _usage() {
-  echo "Usage: frame restore [TOPIC | NAME/TOPIC | --all] [--print]" >&2
+  echo "Usage: frame restore [TOPIC | NAME/TOPIC | --all [--older]] [--print]" >&2
   exit 2
 }
 
-ALL=0 PRINT=0 SPEC=""
+ALL=0 OLDER=0 PRINT=0 SPEC=""
 while (( $# )); do
   case "$1" in
     -a|--all)  ALL=1 ;;
+    --older)   OLDER=1 ;;
     --print)   PRINT=1 ;;
-    -h|--help) sed -n '1,27p' "$FRAME_ROOT/commands/restore.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '/^# Sourced by/q;p' "$FRAME_ROOT/commands/restore.sh" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*)        echo "$X_MARK unknown flag: $1" >&2; _usage ;;
     *)         [[ -z "$SPEC" ]] || { echo "$X_MARK more than one frame given ($SPEC, $1)" >&2; _usage; }
                SPEC=$1 ;;
@@ -47,19 +57,26 @@ done
 if (( ALL )) && [[ -n "$SPEC" ]]; then
   echo "$X_MARK --all and a TOPIC are mutually exclusive" >&2; _usage
 fi
+if (( OLDER && ! ALL )); then
+  echo "$X_MARK --older goes with --all" >&2; _usage
+fi
 frame_is_macos || PRINT=1
 
 # ── the restorable frames ─────────────────────────────────────────────────────
 # One row per record whose frame isn't live — or is live but detached (no
 # window): name<TAB>topic<TAB>file, sorted. DETACHED marks the latter.
 typeset -a DEAD
-typeset -A REC DETACHED
+# DOWN is when each of the others went down.
+typeset -A REC DETACHED DOWN
+zmodload -F zsh/stat b:zstat
 for _f in $FRAME_STATEDIR/*.json(N); do
   frame_record_read "$_f" || continue
   if frame_session_alive "${REC[name]}" "${REC[topic]}"; then
     _uis=$(frame_session_uis "${REC[name]}" "${REC[topic]}") || continue
     (( _uis == 0 )) || continue
     DETACHED[$_f]=1
+  else
+    DOWN[$_f]=${REC[stopped_at]:-$(zstat +mtime -- "$_f" 2>/dev/null || print 0)}
   fi
   DEAD+=("${REC[name]}	${REC[topic]}	$_f")
 done
@@ -76,14 +93,14 @@ if (( ! $#DEAD )); then
 fi
 
 _list() {
-  # Numbered table of DEAD.
+  # _list ROW … — numbered table of those DEAD rows.
   local _i=0 _r _now=$EPOCHSECONDS _state _dir _wn=4 _wt=5 _x
-  for _r in "${DEAD[@]}"; do
+  for _r in "$@"; do
     _x=${_r%%$'\t'*};  (( ${#_x} > _wn )) && _wn=${#_x}
     _x=${${_r#*$'\t'}%%$'\t'*}; (( ${#_x} > _wt )) && _wt=${#_x}
   done
   printf '   %-3s %-*s  %-*s  %-6s %-14s %s\n' '#' $_wn NAME $_wt TOPIC TYPE STATE DIR
-  for _r in "${DEAD[@]}"; do
+  for _r in "$@"; do
     (( ++_i ))
     frame_record_read "${_r##*$'\t'}"
     if [[ -n "${DETACHED[${_r##*$'\t'}]:-}" ]]; then
@@ -91,7 +108,7 @@ _list() {
     elif [[ -n "${REC[stopped_at]:-}" ]]; then
       _state="stopped $(frame_fmt_age $(( _now - REC[stopped_at] ))) ago"
     else
-      _state="died"
+      _state="died $(frame_fmt_age $(( _now - DOWN[${_r##*$'\t'}] ))) ago"
     fi
     _dir=${REC[dir]/#$HOME/~}
     printf '   %-3s %-*s  %-*s  %-6s %-14s %s\n' "$_i" $_wn "${REC[name]}" $_wt "${REC[topic]}" \
@@ -101,8 +118,38 @@ _list() {
 
 # ── pick ──────────────────────────────────────────────────────────────────────
 typeset -a PICKED   # entries of DEAD
-if (( ALL )); then
+if (( ALL && OLDER )); then
   PICKED=("${DEAD[@]}")
+elif (( ALL )); then
+  # A detached frame lost its window just now, whatever else is lying around.
+  _newest=0 _cutoff=0
+  (( $#DETACHED )) && _newest=$EPOCHSECONDS
+  for _d in "${(@v)DOWN}"; do (( _d > _newest )) && _newest=$_d; done
+  _cutoff_file="$FRAME_STATEDIR/.restore-cutoff"
+  [[ -r "$_cutoff_file" ]] && _cutoff=$(<"$_cutoff_file")
+  [[ "$_cutoff" == <-> ]] || _cutoff=0
+  if (( _newest - 3600 > _cutoff )); then
+    _cutoff=$(( _newest - 3600 ))
+    print -r -- "$_cutoff" 2>/dev/null > "$_cutoff_file" || true
+  fi
+  typeset -a _old=()
+  for _r in "${DEAD[@]}"; do
+    _f=${_r##*$'\t'}
+    if [[ -n "${DETACHED[$_f]:-}" ]] || (( DOWN[$_f] >= _cutoff )); then
+      PICKED+=("$_r")
+    else
+      _old+=("$_r")
+    fi
+  done
+  # stderr: with --print, stdout is the commands to run.
+  if (( $#_old )); then
+    echo "Left down — older than the last outage (frame restore TOPIC, or --all --older):" >&2
+    _list "${_old[@]}" >&2
+  fi
+  if (( ! $#PICKED )); then
+    echo "$OK_MARK nothing recent to restore"
+    exit 0
+  fi
 elif [[ -n "$SPEC" ]]; then
   for _r in "${DEAD[@]}"; do
     _n=${_r%%$'\t'*} _rest=${_r#*$'\t'} _t=${_rest%%$'\t'*}
@@ -114,7 +161,7 @@ elif [[ -n "$SPEC" ]]; then
   done
   if (( ! $#PICKED )); then
     echo "$X_MARK nothing to restore matches '$SPEC' — the restorable frames are:" >&2
-    _list >&2
+    _list "${DEAD[@]}" >&2
     exit 1
   fi
   if (( $#PICKED > 1 )); then
@@ -124,7 +171,7 @@ elif [[ -n "$SPEC" ]]; then
   fi
 else
   echo "Frames to bring back (went down without a teardown, or lost their window):"
-  _list
+  _list "${DEAD[@]}"
   if [[ ! -t 0 ]]; then
     echo "  restore with: frame restore TOPIC  (or --all)"
     exit 0

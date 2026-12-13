@@ -176,6 +176,49 @@ test_restore_all_prints_each() {
   assert_contains "$OUT" "-C $SANDBOX/b two --resume sid-2"
 }
 
+test_restore_all_leaves_older_frames_down() {
+  mkdir -p "$SANDBOX/a"
+  local now=$(date +%s)
+  write_record shell fresh shell "$SANDBOX/a" sid-1 "$now"
+  write_record shell samebatch shell "$SANDBOX/a" sid-2 "$(( now - 1200 ))"
+  write_record shell oldstop shell "$SANDBOX/a" sid-3 "$(( now - 864000 ))"
+  write_record shell olddied shell "$SANDBOX/a" sid-4
+  touch -t 202001010000 "$FRAME_STATEDIR/shell-olddied.json"
+  run_frame restore --all --print
+  assert_status 0
+  assert_contains "$OUT" "fresh --resume sid-1"
+  assert_contains "$OUT" "samebatch --resume sid-2"
+  assert_contains "$OUT" "Left down"
+  assert_contains "$OUT" "stopped 10d ago"
+  assert_not_contains "$OUT" "--resume sid-3"
+  assert_not_contains "$OUT" "--resume sid-4"
+  # With that batch back up, --all again doesn't move on to the older ones.
+  rm "$FRAME_STATEDIR/shell-fresh.json" "$FRAME_STATEDIR/shell-samebatch.json"
+  run_frame restore --all --print
+  assert_status 0
+  assert_contains "$OUT" "nothing recent to restore"
+  assert_not_contains "$OUT" "--resume"
+  run_frame restore --all --older --print
+  assert_status 0
+  assert_contains "$OUT" "--resume sid-3"
+  assert_contains "$OUT" "--resume sid-4"
+}
+
+test_restore_all_takes_the_last_outage_however_long_ago() {
+  # Back from a long weekend: the newest batch is days old and still the one.
+  mkdir -p "$SANDBOX/a"
+  local then=$(( $(date +%s) - 400000 ))
+  write_record shell one shell "$SANDBOX/a" sid-1 "$then"
+  run_frame restore --all --print
+  assert_status 0
+  assert_contains "$OUT" "--resume sid-1"
+}
+
+test_restore_older_needs_all() {
+  run_frame restore --older
+  assert_status 2
+}
+
 test_restore_gone_dir_is_reported() {
   write_record shell lost shell "$SANDBOX/nope" sid-l
   run_frame restore lost --print

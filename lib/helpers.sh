@@ -54,6 +54,9 @@ frame_rundir() {
 #     updated_at       epoch seconds of the last write
 #     stopped_at       set by `frame stop` (a deliberate stop); '' otherwise
 #
+# The file's mtime is a heartbeat: the running frame touches it every minute
+# (layouts/session.lua), so for a frame that died it's when it was last up.
+#
 # Written at boot (commands/wt.sh, commands/shell.sh) and rewritten at every
 # claude SessionStart (frame swarm --context) so `session` follows /clear and
 # resume chains. Teardown (frame wt -d, frame shell -d, a shell's :FrameDown)
@@ -2274,11 +2277,12 @@ find_free_port() {
 }
 
 frame_fmt_age() {
-  # frame_fmt_age SECONDS — a short human age: 45s, 7m, 2h.
+  # frame_fmt_age SECONDS — a short human age: 45s, 7m, 2h, 3d.
   local s=${1:-0}
   if (( s < 90 )); then print -rn -- "${s}s"
   elif (( s < 5400 )); then print -rn -- "$(( s / 60 ))m"
-  else print -rn -- "$(( s / 3600 ))h"; fi
+  elif (( s < 172800 )); then print -rn -- "$(( s / 3600 ))h"
+  else print -rn -- "$(( s / 86400 ))d"; fi
 }
 
 frame_req_probe() {
