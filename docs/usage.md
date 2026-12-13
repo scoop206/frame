@@ -58,14 +58,15 @@ Usage:
                                       restorable: Ctrl-C its terminal buffers,
                                       wait for them to exit, quit nvim. Refuses
                                       on unsaved buffers (-f overrides)
-    frame restore [TOPIC|NAME/TOPIC|--all] [--print]
+    frame restore [TOPIC|NAME/TOPIC|--all [--older]] [--print]
                                       reboot frames that went down without a
                                       teardown (crash, reboot, frame stop),
                                       each in its own tab, claude resumed and
                                       told to wait for you; reattach ones
                                       still running after their tab closed or
                                       Ghostty quit. Bare form lists them, asks
-                                      which
+                                      which; --all takes the ones from the last
+                                      outage, --all --older every one
 
     frame spawn shell TOPIC [--req TEXT] [--timeout N] [--ephemeral]
                                       boot a shell frame into a tab group

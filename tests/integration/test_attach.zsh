@@ -130,6 +130,18 @@ test_restore_detached_skips_open_session_check() {
   assert_not_contains "$OUT" "already open"
 }
 
+test_restore_all_detached_leaves_long_dead_down() {
+  # Ghostty quit: everything is detached. A frame dead for years isn't part of it.
+  write_record shell jam "$SANDBOX" sid-j
+  write_record shell gone "$SANDBOX" sid-g
+  touch -t 202001010000 "$FRAME_STATEDIR/shell-gone.json"
+  plant shell jam 0
+  run_frame restore --all --print
+  assert_status 0
+  assert_contains "$OUT" "jam --resume sid-j"
+  assert_not_contains "$OUT" "--resume sid-g"
+}
+
 test_restored_detached_boot_reattaches() {
   # What the printed command does: the boot finds the frame running, attaches.
   headless
